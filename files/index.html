@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PlantDoc AI — Plant Disease Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    /* ── RESET & BASE ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green-dark:  #1a3a1a;
+      --green-mid:   #2d5a27;
+      --green-light: #4a8c3f;
+      --green-pale:  #e8f5e3;
+      --cream:       #f7f5f0;
+      --text:        #1c1c1c;
+      --text-soft:   #5a5a5a;
+      --border:      #d8e4d0;
+      --white:       #ffffff;
+      --danger:      #c0392b;
+      --warning:     #d68910;
+      --success:     #1e7e34;
+      --radius:      14px;
+      --shadow:      0 4px 24px rgba(0,0,0,0.08);
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── NAVBAR ── */
+    nav {
+      background: var(--green-dark);
+      padding: 0 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 60px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .nav-logo {
+      width: 32px; height: 32px;
+      background: var(--green-light);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .nav-logo svg { width: 18px; height: 18px; fill: white; }
+    nav h1 { font-size: 17px; font-weight: 600; color: white; letter-spacing: -0.3px; }
+    .nav-badge {
+      margin-left: auto;
+      font-size: 11px;
+      background: rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.8);
+      padding: 4px 10px;
+      border-radius: 100px;
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* ── LAYOUT ── */
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+    @media (max-width: 700px) {
+      .container { grid-template-columns: 1fr; padding: 20px 16px; }
+    }
+
+    /* ── CARD ── */
+    .card {
+      background: var(--white);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .card-header h2 { font-size: 15px; font-weight: 600; }
+    .card-header p  { font-size: 12px; color: var(--text-soft); margin-top: 2px; }
+    .icon-circle {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      background: var(--green-pale);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .icon-circle svg { width: 18px; height: 18px; stroke: var(--green-mid); fill: none; stroke-width: 1.8; }
+    .card-body { padding: 22px; }
+
+    /* ── UPLOAD ZONE ── */
+    #upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    #upload-zone:hover, #upload-zone.drag-over {
+      border-color: var(--green-light);
+      background: var(--green-pale);
+    }
+    #upload-zone .upload-icon {
+      width: 48px; height: 48px;
+      background: var(--green-pale);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 14px;
+    }
+    #upload-zone .upload-icon svg { width: 24px; height: 24px; stroke: var(--green-mid); fill: none; stroke-width: 1.8; }
+    #upload-zone h3 { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+    #upload-zone p  { font-size: 12px; color: var(--text-soft); }
+    #file-input { display: none; }
+
+    /* ── PREVIEW ── */
+    #preview-section { display: none; }
+    #leaf-preview {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .btn-row { display: flex; gap: 10px; }
+    .btn {
+      flex: 1;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: 'DM Sans', sans-serif;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s;
+    }
+    .btn-primary { background: var(--green-mid); color: white; }
+    .btn-primary:hover { background: var(--green-dark); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: var(--cream); }
+
+    /* ── LOADING ── */
+    #loading-section { display: none; text-align: center; padding: 20px 0; }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid var(--border);
+      border-top-color: var(--green-mid);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-section p { font-size: 13px; color: var(--text-soft); }
+
+    /* ── RESULT ── */
+    #result-section { display: none; }
+    .result-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .disease-label { font-size: 20px; font-weight: 600; letter-spacing: -0.4px; }
+    .status-badge {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 100px;
+    }
+    .badge-danger  { background: #fde8e6; color: var(--danger); }
+    .badge-warning { background: #fef6e4; color: var(--warning); }
+    .badge-success { background: var(--green-pale); color: var(--success); }
+
+    .conf-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .conf-bar {
+      flex: 1;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .conf-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--green-mid);
+      width: 0%;
+      transition: width 1s ease;
+    }
+    .conf-label { font-size: 12px; color: var(--text-soft); min-width: 38px; font-family: 'DM Mono', monospace; }
+
+    .result-desc { font-size: 13px; line-height: 1.7; color: var(--text-soft); margin-bottom: 16px; }
+
+    .treatment-box {
+      background: var(--green-pale);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .treatment-box h4 { font-size: 12px; font-weight: 600; color: var(--green-mid); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .treatment-box ul { padding-left: 16px; font-size: 13px; color: var(--text); line-height: 1.8; }
+
+    .reset-btn { margin-top: 14px; }
+
+    /* ── CHAT PANEL ── */
+    .chat-panel {
+      display: flex;
+      flex-direction: column;
+      height: 580px;
+    }
+    .chat-panel .card-body {
+      flex: 1;
+      padding: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    #chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    .msg { max-width: 82%; display: flex; gap: 8px; }
+    .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+    .msg.bot  { align-self: flex-start; }
+
+    .avatar {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600;
+    }
+    .avatar.bot-av  { background: var(--green-pale); color: var(--green-mid); }
+    .avatar.user-av { background: var(--green-mid); color: white; }
+
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .msg.bot  .bubble { background: var(--cream); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg.user .bubble { background: var(--green-mid); color: white; border-bottom-right-radius: 4px; }
+
+    .typing-bubble {
+      padding: 12px 14px;
+      background: var(--cream);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      border-bottom-left-radius: 4px;
+      display: flex; gap: 4px; align-items: center;
+    }
+    .dot {
+      width: 6px; height: 6px;
+      background: var(--text-soft);
+      border-radius: 50%;
+      animation: bounce 1.2s infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+
+    .chips-row {
+      padding: 10px 20px 4px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      font-size: 11px;
+      padding: 5px 11px;
+      border-radius: 100px;
+      border: 1px solid var(--border);
+      background: white;
+      cursor: pointer;
+      color: var(--text-soft);
+      transition: all 0.15s;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .chip:hover { background: var(--green-pale); border-color: var(--green-light); color: var(--green-dark); }
+
+    .chat-input-row {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+    .chat-input-row input {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--cream);
+      font-size: 13px;
+      font-family: 'DM Sans', sans-serif;
+      color: var(--text);
+      outline: none;
+    }
+    .chat-input-row input:focus { border-color: var(--green-light); background: white; }
+    .chat-input-row button {
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: none;
+      background: var(--green-mid);
+      color: white;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: 'DM Sans', sans-serif;
+      cursor: pointer;
+    }
+    .chat-input-row button:hover { background: var(--green-dark); }
+
+    /* ── FOOTER ── */
+    footer {
+      text-align: center;
+      padding: 24px;
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+    footer span { color: var(--green-mid); font-weight: 500; }
+  </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav>
+  <div class="nav-logo">
+    <svg viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 19.4L5.71 21l1-1.3A4.49 4.49 0 008 20c4 0 4-2 8-2s4 2 8 2v-2c-4 0-4-2-8-2-1.13 0-1.9.16-2.53.33C14.28 12.82 16 10.5 17 8z"/></svg>
+  </div>
+  <h1>PlantDoc AI</h1>
+  <span class="nav-badge">v1.0 · Phase 1</span>
+</nav>
+
+<!-- MAIN LAYOUT -->
+<div class="container">
+
+  <!-- LEFT: Image Upload & Detection -->
+  <div class="card">
+    <div class="card-header">
+      <div class="icon-circle">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>
+      </div>
+      <div>
+        <h2>Leaf Analysis</h2>
+        <p>Upload a photo of a plant leaf</p>
+      </div>
+    </div>
+    <div class="card-body">
+
+      <!-- Upload Zone -->
+      <div id="upload-zone"
+           onclick="document.getElementById('file-input').click()"
+           ondragover="handleDragOver(event)"
+           ondragleave="handleDragLeave(event)"
+           ondrop="handleDrop(event)">
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </div>
+        <h3>Drop your leaf image here</h3>
+        <p>or click to browse — JPG, PNG, WEBP</p>
+      </div>
+      <input type="file" id="file-input" accept="image/*" onchange="handleFileSelect(event)"/>
+
+      <!-- Preview -->
+      <div id="preview-section">
+        <img id="leaf-preview" src="" alt="Leaf preview"/>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="analyze-btn" onclick="analyzeLeaf()">Analyze Disease</button>
+          <button class="btn btn-outline" onclick="resetUpload()">Clear</button>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div id="loading-section">
+        <div class="spinner"></div>
+        <p>Analyzing leaf patterns...</p>
+      </div>
+
+      <!-- Result -->
+      <div id="result-section">
+        <div class="result-top">
+          <div class="disease-label" id="disease-name"></div>
+          <span class="status-badge" id="disease-badge"></span>
+        </div>
+        <div class="conf-row">
+          <div class="conf-bar"><div class="conf-fill" id="conf-fill"></div></div>
+          <span class="conf-label" id="conf-text"></span>
+        </div>
+        <p class="result-desc" id="disease-desc"></p>
+        <div class="treatment-box">
+          <h4>Recommended Treatment</h4>
+          <ul id="treatment-list"></ul>
+        </div>
+        <button class="btn btn-outline reset-btn" style="width:100%" onclick="resetToUpload()">Analyze Another Leaf</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- RIGHT: Chatbot -->
+  <div class="card chat-panel">
+    <div class="card-header">
+      <div class="icon-circle">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      </div>
+      <div>
+        <h2>Plant Assistant</h2>
+        <p>Ask anything about plant health</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <div id="chat-messages">
+        <div class="msg bot">
+          <div class="avatar bot-av">P</div>
+          <div class="bubble">
+            Hello! I'm your plant health assistant. Upload a leaf photo on the left for AI diagnosis, or ask me anything about plant diseases, care, or treatment. 🌿
+          </div>
+        </div>
+        <div id="typing-indicator" style="display:none;" class="msg bot">
+          <div class="avatar bot-av">P</div>
+          <div class="typing-bubble">
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chips-row" id="chips-row">
+        <button class="chip" onclick="sendChip('What causes leaf blight?')">Leaf blight</button>
+        <button class="chip" onclick="sendChip('How do I treat powdery mildew?')">Powdery mildew</button>
+        <button class="chip" onclick="sendChip('Best care tips for tomatoes?')">Tomato care</button>
+        <button class="chip" onclick="sendChip('How to prevent plant diseases?')">Prevention</button>
+      </div>
+
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="Ask about plant health..."
+               onkeydown="if(event.key==='Enter') sendMessage()"/>
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  Built with <span>PlantDoc AI</span> · Phase 1: Frontend Complete · 
+  <span>Nexthttps://teachablemachine.withgoogle.com/models/NOtaGD84h/</span>
+</footer>
+
+<script>
+// ─────────────────────────────────────────────
+//  DISEASE DATA (mock — will be replaced by AI)
+// ─────────────────────────────────────────────
+const DISEASES = [
+  {
+    name: "Early Blight",
+    type: "danger",
+    confidence: 91,
+    desc: "Early blight (Alternaria solani) causes dark brown circular spots with concentric rings, typically on older lower leaves. It spreads rapidly in warm, humid weather.",
+    treatments: [
+      "Remove and destroy all infected leaves immediately",
+      "Apply copper-based fungicide every 7–10 days",
+      "Avoid wetting foliage — water at the base",
+      "Mulch around plants to prevent soil splash"
+    ]
+  },
+  {
+    name: "Powdery Mildew",
+    type: "warning",
+    confidence: 88,
+    desc: "Powdery mildew is a fungal disease producing a white powdery coating on leaf surfaces. It thrives when days are warm and nights are cool with high humidity.",
+    treatments: [
+      "Spray neem oil solution (2 tsp per liter) weekly",
+      "Apply potassium bicarbonate spray as alternative",
+      "Improve air circulation around plants",
+      "Remove heavily infected leaves and dispose"
+    ]
+  },
+  {
+    name: "Bacterial Leaf Spot",
+    type: "warning",
+    confidence: 85,
+    desc: "Bacterial leaf spot creates water-soaked spots that turn brown with yellow halos. It spreads through rain splash and infected tools. More common in wet conditions.",
+    treatments: [
+      "Apply copper bactericide at first sign of disease",
+      "Avoid overhead irrigation — use drip system",
+      "Space plants adequately for air circulation",
+      "Disinfect pruning tools between plants"
+    ]
+  },
+  {
+    name: "Healthy Leaf",
+    type: "success",
+    confidence: 97,
+    desc: "Your plant looks healthy! No signs of disease, fungal infection, or pest damage detected. The leaf shows normal coloration, texture, and structure.",
+    treatments: [
+      "Continue regular deep watering schedule",
+      "Feed with balanced NPK fertilizer monthly",
+      "Monitor weekly for any early signs of stress",
+      "Ensure good drainage to prevent root issues"
+    ]
+  }
+];
+
+// ─────────────────────────────────────────────
+//  UPLOAD HANDLING
+// ─────────────────────────────────────────────
+function handleFileSelect(event) {
+  const file = event.target.files[0];
+  if (file) loadImagePreview(file);
+}
+
+function handleDragOver(event) {
+  event.preventDefault();
+  document.getElementById('upload-zone').classList.add('drag-over');
+}
+
+function handleDragLeave() {
+  document.getElementById('upload-zone').classList.remove('drag-over');
+}
+
+function handleDrop(event) {
+  event.preventDefault();
+  document.getElementById('upload-zone').classList.remove('drag-over');
+  const file = event.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) loadImagePreview(file);
+}
+
+function loadImagePreview(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    document.getElementById('leaf-preview').src = e.target.result;
+    document.getElementById('upload-zone').style.display = 'none';
+    document.getElementById('result-section').style.display = 'none';
+    document.getElementById('preview-section').style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetUpload() {
+  document.getElementById('upload-zone').style.display = 'block';
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('result-section').style.display = 'none';
+  document.getElementById('file-input').value = '';
+}
+
+function resetToUpload() {
+  document.getElementById('result-section').style.display = 'none';
+  document.getElementById('upload-zone').style.display = 'block';
+  document.getElementById('file-input').value = '';
+}
+
+// ─────────────────────────────────────────────
+//  MOCK ANALYSIS (Phase 2 will use real AI)
+// ─────────────────────────────────────────────
+function analyzeLeaf() {
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('loading-section').style.display = 'block';
+
+  // Simulate AI processing delay
+  setTimeout(() => {
+    const result = DISEASES[Math.floor(Math.random() * DISEASES.length)];
+    showResult(result);
+  }, 2000);
+}
+
+function showResult(d) {
+  document.getElementById('loading-section').style.display = 'none';
+  document.getElementById('result-section').style.display = 'block';
+  document.getElementById('analyze-btn').disabled = false;
+
+  document.getElementById('disease-name').textContent = d.name;
+
+  const badge = document.getElementById('disease-badge');
+  badge.textContent = d.type === 'danger' ? 'Disease Detected' :
+                      d.type === 'warning' ? 'Warning' : 'Healthy';
+  badge.className = 'status-badge badge-' + d.type;
+
+  document.getElementById('conf-text').textContent = d.confidence + '%';
+  document.getElementById('disease-desc').textContent = d.desc;
+
+  const ul = document.getElementById('treatment-list');
+  ul.innerHTML = d.treatments.map(t => `<li>${t}</li>`).join('');
+
+  // Animate confidence bar
+  setTimeout(() => {
+    document.getElementById('conf-fill').style.width = d.confidence + '%';
+  }, 100);
+
+  // Auto-send to chat
+  setTimeout(() => {
+    addBotMessage(`I detected <strong>${d.name}</strong> with ${d.confidence}% confidence. Would you like to know more about treatment options or prevention?`);
+  }, 600);
+}
+
+// ─────────────────────────────────────────────
+//  CHATBOT (mock responses — Phase 3 = real AI)
+// ─────────────────────────────────────────────
+const RESPONSES = {
+  blight:     "Early blight is caused by Alternaria solani fungus. It spreads through infected soil debris. Remove infected leaves, avoid wetting foliage, and apply copper fungicide every 7–10 days. Rotate crops yearly to prevent recurrence.",
+  mildew:     "Powdery mildew thrives in warm days with cool nights. Improve air circulation, avoid overhead watering. Neem oil spray (2 tsp/liter weekly) or baking soda solution (1 tsp/liter) are effective organic treatments.",
+  spot:       "Bacterial leaf spot spreads through rain splash and infected tools. Use copper bactericide, switch to drip irrigation, space plants for airflow, and always disinfect pruning tools between plants.",
+  tomato:     "Tomatoes need full sun (6–8 hrs), consistent deep watering, and calcium-rich soil to prevent blossom end rot. Feed with low-nitrogen, high-phosphorus fertilizer once flowering starts. Watch for early blight, septoria, and hornworms.",
+  prevention: "Top disease prevention: (1) water at the base not leaves, (2) ensure good air circulation, (3) remove dead/infected plant matter quickly, (4) rotate crops each season, (5) use disease-resistant varieties when possible.",
+  fungicide:  "Common fungicides: copper-based (broad spectrum), neem oil (organic, good for mildew), sulfur (mildew/rust), mancozeb (blight). Always apply in early morning or evening — never midday in sun, which causes leaf burn.",
+  default:    "Great question! Plant diseases are usually caused by fungi, bacteria, or viruses — and early detection is the best defense. Could you describe the symptoms you're seeing? (e.g., spots, wilting, color changes, powdery coating)"
+};
+
+function getResponse(msg) {
+  const m = msg.toLowerCase();
+  if (m.includes('blight'))      return RESPONSES.blight;
+  if (m.includes('mildew'))      return RESPONSES.mildew;
+  if (m.includes('spot') || m.includes('bacterial')) return RESPONSES.spot;
+  if (m.includes('tomato'))      return RESPONSES.tomato;
+  if (m.includes('prevent'))     return RESPONSES.prevention;
+  if (m.includes('fungicide') || m.includes('spray') || m.includes('treat')) return RESPONSES.fungicide;
+  return RESPONSES.default;
+}
+
+function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  sendChip(text);
+}
+
+function sendChip(text) {
+  addUserMessage(text);
+  showTyping();
+  setTimeout(() => {
+    hideTyping();
+    addBotMessage(getResponse(text));
+  }, 1100 + Math.random() * 600);
+}
+
+function addUserMessage(text) {
+  const box = document.getElementById('chat-messages');
+  const typing = document.getElementById('typing-indicator');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="avatar user-av">U</div><div class="bubble">${text}</div>`;
+  box.insertBefore(div, typing);
+  box.scrollTop = box.scrollHeight;
+}
+
+function addBotMessage(html) {
+  const box = document.getElementById('chat-messages');
+  const typing = document.getElementById('typing-indicator');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `<div class="avatar bot-av">P</div><div class="bubble">${html}</div>`;
+  box.insertBefore(div, typing);
+  box.scrollTop = box.scrollHeight;
+}
+
+function showTyping() {
+  const t = document.getElementById('typing-indicator');
+  t.style.display = 'flex';
+  document.getElementById('chat-messages').scrollTop = 9999;
+}
+
+function hideTyping() {
+  document.getElementById('typing-indicator').style.display = 'none';
+}
+</script>
+</body>
+</html>

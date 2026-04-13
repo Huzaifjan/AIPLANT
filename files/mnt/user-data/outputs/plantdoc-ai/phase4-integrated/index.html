@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PlantDoc AI — Full App (Phase 4)</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green-dark: #1a3a1a; --green-mid: #2d5a27; --green-light: #4a8c3f;
+      --green-pale: #e8f5e3; --cream: #f7f5f0; --text: #1c1c1c;
+      --text-soft: #5a5a5a; --border: #d8e4d0; --white: #ffffff;
+      --danger: #c0392b; --warning: #d68910; --success: #1e7e34;
+      --radius: 14px; --shadow: 0 4px 24px rgba(0,0,0,0.08);
+    }
+    body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--text); min-height: 100vh; }
+    nav { background: var(--green-dark); padding: 0 32px; display: flex; align-items: center; gap: 12px; height: 60px; }
+    .nav-logo { width: 32px; height: 32px; background: var(--green-light); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+    .nav-logo svg { width: 18px; height: 18px; fill: white; }
+    nav h1 { font-size: 17px; font-weight: 600; color: white; }
+    .nav-status { margin-left: auto; font-size: 11px; color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 100px; font-family: 'DM Mono', monospace; }
+    .nav-status.online { color: #7fe87f; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 40px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    @media(max-width:700px) { .container { grid-template-columns: 1fr; padding: 20px 16px; } }
+    .card { background: var(--white); border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow); overflow: hidden; }
+    .card-header { padding: 18px 22px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .card-header h2 { font-size: 15px; font-weight: 600; }
+    .card-header p { font-size: 12px; color: var(--text-soft); margin-top: 2px; }
+    .icon-circle { width: 36px; height: 36px; border-radius: 10px; background: var(--green-pale); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .icon-circle svg { width: 18px; height: 18px; stroke: var(--green-mid); fill: none; stroke-width: 1.8; }
+    .card-body { padding: 22px; }
+    #upload-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 36px 20px; text-align: center; cursor: pointer; transition: all 0.2s; }
+    #upload-zone:hover { border-color: var(--green-light); background: var(--green-pale); }
+    #upload-zone .up-icon { width: 48px; height: 48px; background: var(--green-pale); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; }
+    #upload-zone .up-icon svg { width: 24px; height: 24px; stroke: var(--green-mid); fill: none; stroke-width: 1.8; }
+    #upload-zone h3 { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+    #upload-zone p { font-size: 12px; color: var(--text-soft); }
+    #file-input { display: none; }
+    #preview-section { display: none; }
+    #leaf-preview { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 14px; }
+    .btn-row { display: flex; gap: 10px; }
+    .btn { flex: 1; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; font-family: 'DM Sans', sans-serif; cursor: pointer; border: none; transition: all 0.15s; }
+    .btn-primary { background: var(--green-mid); color: white; }
+    .btn-primary:hover { background: var(--green-dark); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    #loading-section { display: none; text-align: center; padding: 20px 0; }
+    .spinner { width: 40px; height: 40px; border: 3px solid var(--border); border-top-color: var(--green-mid); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #result-section { display: none; }
+    .result-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+    .disease-label { font-size: 20px; font-weight: 600; letter-spacing: -0.4px; }
+    .status-badge { font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 100px; }
+    .badge-danger { background: #fde8e6; color: var(--danger); }
+    .badge-warning { background: #fef6e4; color: var(--warning); }
+    .badge-success { background: var(--green-pale); color: var(--success); }
+    .conf-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .conf-bar { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .conf-fill { height: 100%; border-radius: 3px; background: var(--green-mid); width: 0%; transition: width 1s ease; }
+    .conf-label { font-size: 12px; color: var(--text-soft); min-width: 38px; font-family: 'DM Mono', monospace; }
+    .result-desc { font-size: 13px; line-height: 1.7; color: var(--text-soft); margin-bottom: 16px; }
+    .treatment-box { background: var(--green-pale); border-radius: 10px; padding: 14px; }
+    .treatment-box h4 { font-size: 12px; font-weight: 600; color: var(--green-mid); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .treatment-box ul { padding-left: 16px; font-size: 13px; color: var(--text); line-height: 1.8; }
+    .error-box { background: #fde8e6; border: 1px solid #f5b7b1; border-radius: 10px; padding: 14px; font-size: 13px; color: var(--danger); display: none; }
+    .chat-panel { display: flex; flex-direction: column; height: 580px; }
+    .chat-panel .card-body { flex: 1; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+    #chat-messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+    .msg { max-width: 82%; display: flex; gap: 8px; }
+    .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+    .msg.bot { align-self: flex-start; }
+    .avatar { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+    .avatar.bot-av { background: var(--green-pale); color: var(--green-mid); }
+    .avatar.user-av { background: var(--green-mid); color: white; }
+    .bubble { padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.6; }
+    .msg.bot .bubble { background: var(--cream); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg.user .bubble { background: var(--green-mid); color: white; border-bottom-right-radius: 4px; }
+    .typing-bubble { padding: 12px 14px; background: var(--cream); border: 1px solid var(--border); border-radius: 14px; border-bottom-left-radius: 4px; display: flex; gap: 4px; align-items: center; }
+    .dot { width: 6px; height: 6px; background: var(--text-soft); border-radius: 50%; animation: bounce 1.2s infinite; }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+    .chips-row { padding: 10px 20px 4px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { font-size: 11px; padding: 5px 11px; border-radius: 100px; border: 1px solid var(--border); background: white; cursor: pointer; color: var(--text-soft); font-family: 'DM Sans', sans-serif; }
+    .chip:hover { background: var(--green-pale); border-color: var(--green-light); color: var(--green-dark); }
+    .chat-input-row { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+    .chat-input-row input { flex: 1; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--cream); font-size: 13px; font-family: 'DM Sans', sans-serif; color: var(--text); outline: none; }
+    .chat-input-row input:focus { border-color: var(--green-light); background: white; }
+    .chat-input-row button { padding: 10px 16px; border-radius: 8px; border: none; background: var(--green-mid); color: white; font-size: 13px; font-weight: 500; font-family: 'DM Sans', sans-serif; cursor: pointer; }
+    .chat-input-row button:hover { background: var(--green-dark); }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">
+    <svg viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 19.4L5.71 21l1-1.3A4.49 4.49 0 008 20c4 0 4-2 8-2s4 2 8 2v-2c-4 0-4-2-8-2-1.13 0-1.9.16-2.53.33C14.28 12.82 16 10.5 17 8z"/></svg>
+  </div>
+  <h1>PlantDoc AI</h1>
+  <span class="nav-status" id="nav-status">checking...</span>
+</nav>
+
+<div class="container">
+  <!-- LEFT: Detect -->
+  <div class="card">
+    <div class="card-header">
+      <div class="icon-circle">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>
+      </div>
+      <div><h2>Leaf Analysis</h2><p>Powered by Claude Vision AI</p></div>
+    </div>
+    <div class="card-body">
+      <div id="upload-zone" onclick="document.getElementById('file-input').click()">
+        <div class="up-icon">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </div>
+        <h3>Drop your leaf image here</h3>
+        <p>or click to browse — JPG, PNG, WEBP</p>
+      </div>
+      <input type="file" id="file-input" accept="image/*" onchange="handleFile(event)"/>
+      <div id="preview-section">
+        <img id="leaf-preview" src="" alt="Leaf"/>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="analyze-btn" onclick="analyzeLeaf()">Analyze Disease</button>
+          <button class="btn btn-outline" onclick="resetUpload()">Clear</button>
+        </div>
+      </div>
+      <div id="loading-section"><div class="spinner"></div><p id="loading-text">Analyzing leaf...</p></div>
+      <div class="error-box" id="error-box"></div>
+      <div id="result-section">
+        <div class="result-top">
+          <div class="disease-label" id="disease-name"></div>
+          <span class="status-badge" id="disease-badge"></span>
+        </div>
+        <div class="conf-row">
+          <div class="conf-bar"><div class="conf-fill" id="conf-fill"></div></div>
+          <span class="conf-label" id="conf-text"></span>
+        </div>
+        <p class="result-desc" id="disease-desc"></p>
+        <div class="treatment-box">
+          <h4>Recommended Treatment</h4>
+          <ul id="treatment-list"></ul>
+        </div>
+        <button class="btn btn-outline" style="width:100%;margin-top:14px" onclick="resetToUpload()">Analyze Another Leaf</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Chat -->
+  <div class="card chat-panel">
+    <div class="card-header">
+      <div class="icon-circle">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      </div>
+      <div><h2>Plant Assistant</h2><p>Powered by Claude AI</p></div>
+    </div>
+    <div class="card-body">
+      <div id="chat-messages">
+        <div class="msg bot">
+          <div class="avatar bot-av">P</div>
+          <div class="bubble">Hello! I'm your PlantDoc AI assistant. Upload a leaf for instant diagnosis, or ask me anything about plant diseases, care, or treatment. 🌿</div>
+        </div>
+        <div id="typing-indicator" style="display:none;" class="msg bot">
+          <div class="avatar bot-av">P</div>
+          <div class="typing-bubble"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        </div>
+      </div>
+      <div class="chips-row">
+        <button class="chip" onclick="sendChip('What causes leaf blight?')">Leaf blight</button>
+        <button class="chip" onclick="sendChip('How to treat powdery mildew?')">Powdery mildew</button>
+        <button class="chip" onclick="sendChip('Tomato plant care tips?')">Tomato care</button>
+        <button class="chip" onclick="sendChip('How to prevent plant diseases?')">Prevention</button>
+      </div>
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="Ask about plant health..." onkeydown="if(event.key==='Enter')sendMessage()"/>
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Config ──
+const API_BASE = 'http://localhost:3000'; // Change to your deployed URL in production
+
+// Keep chat history for multi-turn memory
+let chatHistory = [];
+// Keep last disease context to pass to chat
+let lastDiseaseContext = null;
+
+// ── Check server health ──
+async function checkHealth() {
+  try {
+    const res  = await fetch(`${API_BASE}/api/health`);
+    const data = await res.json();
+    const el   = document.getElementById('nav-status');
+    el.textContent = 'online · ' + data.model;
+    el.classList.add('online');
+  } catch {
+    document.getElementById('nav-status').textContent = 'server offline';
+  }
+}
+
+// ── Upload handling ──
+function handleFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    document.getElementById('leaf-preview').src = e.target.result;
+    document.getElementById('upload-zone').style.display = 'none';
+    document.getElementById('preview-section').style.display = 'block';
+    document.getElementById('result-section').style.display = 'none';
+    document.getElementById('error-box').style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetUpload() {
+  document.getElementById('upload-zone').style.display = 'block';
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('result-section').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('file-input').value = '';
+}
+
+function resetToUpload() {
+  document.getElementById('result-section').style.display = 'none';
+  document.getElementById('upload-zone').style.display = 'block';
+  document.getElementById('file-input').value = '';
+}
+
+// ── Call /api/analyze ──
+async function analyzeLeaf() {
+  const btn  = document.getElementById('analyze-btn');
+  const file = document.getElementById('file-input').files[0];
+  if (!file) return;
+
+  btn.disabled = true;
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('loading-section').style.display = 'block';
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('loading-text').textContent = 'Sending to Claude Vision AI...';
+
+  try {
+    const formData = new FormData();
+    formData.append('leaf', file);
+
+    const res  = await fetch(`${API_BASE}/api/analyze`, { method: 'POST', body: formData });
+    const data = await res.json();
+
+    if (!res.ok || data.error) throw new Error(data.error || 'Analysis failed');
+
+    showResult(data);
+    lastDiseaseContext = `${data.disease} (${data.confidence}% confidence). ${data.description}`;
+    setTimeout(() => addBotMessage(`I can see your leaf has been analyzed as <strong>${data.disease}</strong> with ${data.confidence}% confidence. Would you like more details about treatment?`), 500);
+
+  } catch (err) {
+    document.getElementById('loading-section').style.display = 'none';
+    document.getElementById('preview-section').style.display = 'block';
+    const errBox = document.getElementById('error-box');
+    errBox.style.display = 'block';
+    errBox.textContent = 'Error: ' + err.message + '. Make sure the server is running at ' + API_BASE;
+  }
+
+  btn.disabled = false;
+}
+
+function showResult(d) {
+  document.getElementById('loading-section').style.display = 'none';
+  document.getElementById('result-section').style.display = 'block';
+  document.getElementById('disease-name').textContent = d.disease;
+  const badge = document.getElementById('disease-badge');
+  badge.textContent = d.type === 'danger' ? 'Disease Detected' : d.type === 'warning' ? 'Warning' : 'Healthy';
+  badge.className = 'status-badge badge-' + d.type;
+  document.getElementById('conf-text').textContent = d.confidence + '%';
+  document.getElementById('disease-desc').textContent = d.description;
+  document.getElementById('treatment-list').innerHTML = (d.treatments || []).map(t => `<li>${t}</li>`).join('');
+  setTimeout(() => { document.getElementById('conf-fill').style.width = d.confidence + '%'; }, 100);
+}
+
+// ── Call /api/chat ──
+async function callChat(message) {
+  const res  = await fetch(`${API_BASE}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message,
+      context: lastDiseaseContext,
+      history: chatHistory.slice(-8) // send last 8 messages for memory
+    })
+  });
+  const data = await res.json();
+  if (!res.ok || data.error) throw new Error(data.error || 'Chat failed');
+  return data.reply;
+}
+
+function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const text  = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  sendChip(text);
+}
+
+async function sendChip(text) {
+  addUserMessage(text);
+  chatHistory.push({ role: 'user', content: text });
+  showTyping();
+
+  try {
+    const reply = await callChat(text);
+    hideTyping();
+    addBotMessage(reply);
+    chatHistory.push({ role: 'assistant', content: reply });
+  } catch (err) {
+    hideTyping();
+    addBotMessage('Sorry, I could not connect to the server. Make sure it is running at ' + API_BASE);
+  }
+}
+
+function addUserMessage(text) {
+  const box = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="avatar user-av">U</div><div class="bubble">${text}</div>`;
+  box.insertBefore(div, document.getElementById('typing-indicator'));
+  box.scrollTop = box.scrollHeight;
+}
+
+function addBotMessage(html) {
+  const box = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `<div class="avatar bot-av">P</div><div class="bubble">${html}</div>`;
+  box.insertBefore(div, document.getElementById('typing-indicator'));
+  box.scrollTop = box.scrollHeight;
+}
+
+function showTyping() {
+  document.getElementById('typing-indicator').style.display = 'flex';
+  document.getElementById('chat-messages').scrollTop = 9999;
+}
+function hideTyping() {
+  document.getElementById('typing-indicator').style.display = 'none';
+}
+
+checkHealth();
+</script>
+</body>
+</html>

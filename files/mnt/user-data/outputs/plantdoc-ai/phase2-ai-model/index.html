@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>PlantDoc AI — Phase 2: Real AI Model</title>
+
+  <!--
+  ══════════════════════════════════════════════════════
+  PHASE 2: AI-POWERED DISEASE DETECTION
+  
+  This file adds REAL plant disease detection using:
+  → TensorFlow.js (runs in the browser, no server needed)
+  → MobileNet base + PlantVillage-trained model
+  → Option A: Use pre-trained model from Teachable Machine
+  → Option B: Use Google Vision API (requires backend)
+  
+  HOW TO SET UP:
+  1. Go to https://teachablemachine.withgoogle.com/train/image
+  2. Create 4 classes: Early Blight, Powdery Mildew, Leaf Spot, Healthy
+  3. Upload 50+ leaf images per class (use PlantVillage dataset)
+  4. Train the model and click "Export Model"
+  5. Choose "Tensorflow.js" → upload to your server
+  6. Replace MODEL_URL below with your model's URL
+  ══════════════════════════════════════════════════════
+  -->
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; background: #f7f5f0; color: #1c1c1c; }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    .subtitle { font-size: 13px; color: #666; margin-bottom: 28px; }
+    .card { background: white; border-radius: 14px; border: 1px solid #d8e4d0; padding: 24px; margin-bottom: 20px; }
+    h2 { font-size: 16px; margin-bottom: 16px; }
+    input[type="file"] { display: none; }
+    .upload-btn { display: inline-block; padding: 10px 20px; background: #2d5a27; color: white; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; }
+    img#preview { width: 100%; max-height: 280px; object-fit: cover; border-radius: 10px; margin: 16px 0; border: 1px solid #d8e4d0; display: none; }
+    button.analyze { width: 100%; padding: 12px; background: #2d5a27; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; display: none; margin-top: 8px; }
+    button.analyze:disabled { opacity: 0.5; cursor: not-allowed; }
+    .result { display: none; }
+    .result h3 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .conf-bar { height: 8px; background: #e8e8e8; border-radius: 4px; margin: 8px 0 16px; overflow: hidden; }
+    .conf-fill { height: 100%; background: #2d5a27; border-radius: 4px; transition: width 0.8s ease; }
+    .predictions { font-size: 13px; }
+    .pred-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #f0f0f0; }
+    .pred-name { color: #555; }
+    .pred-score { font-weight: 500; font-family: monospace; }
+    .status { font-size: 13px; color: #888; margin-top: 10px; font-style: italic; }
+
+    /* Model setup instructions */
+    .info-box { background: #e8f5e3; border: 1px solid #9fca8a; border-radius: 10px; padding: 16px; font-size: 13px; line-height: 1.7; margin-bottom: 20px; }
+    .info-box h3 { font-size: 14px; font-weight: 600; color: #2d5a27; margin-bottom: 8px; }
+    .info-box ol { padding-left: 18px; }
+    .info-box code { background: rgba(0,0,0,0.07); padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 12px; }
+    .warn-box { background: #fef6e4; border: 1px solid #f0c060; border-radius: 10px; padding: 14px; font-size: 13px; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+
+<h1>PlantDoc AI — Phase 2</h1>
+<p class="subtitle">Real AI disease detection via TensorFlow.js</p>
+
+<div class="info-box">
+  <h3>Setup Instructions (do this once)</h3>
+  <ol>
+    <li>Visit <strong>teachablemachine.withgoogle.com/train/image</strong></li>
+    <li>Create 4 classes: <code>Early Blight</code>, <code>Powdery Mildew</code>, <code>Leaf Spot</code>, <code>Healthy</code></li>
+    <li>Download the <strong>PlantVillage dataset</strong> from Kaggle (free) and upload images per class</li>
+    <li>Click <strong>Train Model</strong> then <strong>Export → TensorFlow.js → Upload to cloud</strong></li>
+    <li>Copy the shareable URL and paste it as <code>MODEL_URL</code> in the script below</li>
+  </ol>
+</div>
+
+<div class="warn-box">
+  ⚠️ <strong>Demo mode active</strong> — MODEL_URL is not set yet. The code below shows the real integration pattern. Replace <code>YOUR_MODEL_URL</code> with your Teachable Machine URL.
+</div>
+
+<div class="card">
+  <h2>Analyze a Leaf</h2>
+  <label class="upload-btn" for="file-input">Choose Leaf Image</label>
+  <input type="file" id="file-input" accept="image/*" onchange="handleFile(event)"/>
+  <img id="preview" alt="Leaf preview"/>
+  <button class="analyze" id="analyze-btn" onclick="runModel()">Run Disease Detection</button>
+  <p class="status" id="status-text"></p>
+  <div class="result" id="result">
+    <h3 id="top-class"></h3>
+    <div class="conf-bar"><div class="conf-fill" id="conf-fill"></div></div>
+    <div class="predictions" id="all-predictions"></div>
+  </div>
+</div>
+
+<!-- 
+  ══════════════════════════════════════════════
+  PHASE 2 JAVASCRIPT — Real TensorFlow.js Model
+  ══════════════════════════════════════════════
+-->
+<script>
+
+// ── STEP 1: Set your Teachable Machine model URL here ──
+// After training and exporting, it looks like:
+// "https://teachablemachine.withgoogle.com/models/ABC123XYZ/"
+const MODEL_URL = "YOUR_MODEL_URL_HERE/";
+
+let model = null;
+
+// ── STEP 2: Load the model on page start ──
+async function loadModel() {
+  const status = document.getElementById('status-text');
+  if (MODEL_URL === "YOUR_MODEL_URL_HERE/") {
+    status.textContent = "⚠️ No model URL set. Add your Teachable Machine URL to MODEL_URL.";
+    return;
+  }
+  try {
+    status.textContent = "Loading AI model...";
+    const modelURL   = MODEL_URL + "model.json";
+    const metaURL    = MODEL_URL + "metadata.json";
+    model = await tmImage.load(modelURL, metaURL);
+    status.textContent = "Model ready! Upload a leaf to analyze.";
+  } catch (err) {
+    status.textContent = "Error loading model: " + err.message;
+    console.error(err);
+  }
+}
+
+// ── STEP 3: Handle image upload ──
+function handleFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = document.getElementById('preview');
+    img.src = e.target.result;
+    img.style.display = 'block';
+    document.getElementById('analyze-btn').style.display = 'block';
+    document.getElementById('result').style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── STEP 4: Run inference on the image ──
+async function runModel() {
+  if (!model) {
+    alert("Model not loaded yet. Please wait or check your MODEL_URL.");
+    return;
+  }
+
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.textContent = "Analyzing...";
+  document.getElementById('status-text').textContent = "Running inference...";
+
+  try {
+    const imgEl = document.getElementById('preview');
+
+    // tmImage.predict() returns [{className, probability}, ...]
+    const predictions = await model.predict(imgEl);
+
+    // Sort by confidence descending
+    predictions.sort((a, b) => b.probability - a.probability);
+    const top = predictions[0];
+
+    // Display top result
+    document.getElementById('top-class').textContent = top.className;
+    document.getElementById('conf-fill').style.width = (top.probability * 100).toFixed(1) + '%';
+
+    // Display all class scores
+    const allDiv = document.getElementById('all-predictions');
+    allDiv.innerHTML = predictions.map(p => `
+      <div class="pred-row">
+        <span class="pred-name">${p.className}</span>
+        <span class="pred-score">${(p.probability * 100).toFixed(1)}%</span>
+      </div>
+    `).join('');
+
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('status-text').textContent = `Done — ${(top.probability * 100).toFixed(1)}% confidence`;
+
+  } catch (err) {
+    document.getElementById('status-text').textContent = "Error: " + err.message;
+    console.error(err);
+  }
+
+  btn.disabled = false;
+  btn.textContent = "Analyze Again";
+}
+
+// ── Load model on startup ──
+window.addEventListener('load', loadModel);
+
+/*
+═══════════════════════════════════════════════════════
+ALTERNATIVE: Using Google Cloud Vision API (Option B)
+
+If you want to use Google Vision instead of Teachable Machine:
+
+async function analyzeWithGoogleVision(base64Image) {
+  const API_KEY = "YOUR_GOOGLE_VISION_API_KEY";
+  const url = `https://vision.googleapis.com/v1/images:annotate?key=${API_KEY}`;
+  
+  const body = {
+    requests: [{
+      image: { content: base64Image },
+      features: [
+        { type: "LABEL_DETECTION", maxResults: 10 },
+        { type: "IMAGE_PROPERTIES" }
+      ]
+    }]
+  };
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await response.json();
+  return data.responses[0].labelAnnotations; // Array of {description, score}
+}
+═══════════════════════════════════════════════════════
+*/
+</script>
+
+</body>
+</html>
